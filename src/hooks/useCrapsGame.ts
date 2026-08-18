@@ -49,40 +49,45 @@ export function useCrapsGame(startingBankroll: number, baseUnit: number): UseCra
     (spot: BetSpot, comeNumber?: PointNumber) => {
       if (selectedChip === null || selectedChip > state.bankroll) return;
       const chip = selectedChip;
-      setState((prev) => {
-        let newBets = prev.bets;
-        if (spot === 'pass_line') newBets = placePassLine(prev.bets, chip);
-        if (spot === 'come') newBets = placeComeBet(prev.bets, chip);
-        if (spot === 'pass_line_odds') newBets = placePassLineOdds(prev.bets, chip);
-        if (spot === 'come_odds' && comeNumber) newBets = placeComeOdds(prev.bets, comeNumber, chip);
-        if (newBets === prev.bets) return prev;
-        return { ...prev, bets: newBets, bankroll: prev.bankroll - chip };
-      });
+
+      let newBets = state.bets;
+      if (spot === 'pass_line') newBets = placePassLine(state.bets, chip);
+      if (spot === 'come') newBets = placeComeBet(state.bets, chip);
+      if (spot === 'pass_line_odds') newBets = placePassLineOdds(state.bets, chip);
+      if (spot === 'come_odds' && comeNumber) newBets = placeComeOdds(state.bets, comeNumber, chip);
+
+      if (newBets === state.bets) {
+        // Placement was a no-op (engine rejected it) — don't deduct bankroll
+        // and don't show a mismatch note, since no bet actually landed.
+        setSelectedChip(null);
+        return;
+      }
+
+      setState((prev) => ({ ...prev, bets: newBets, bankroll: prev.bankroll - chip }));
       setMismatchNote(checkMismatch(instruction, spot, chip));
       setSelectedChip(null);
       setShooterSummary(null);
     },
-    [selectedChip, state.bankroll, instruction]
+    [selectedChip, state.bankroll, state.bets, instruction]
   );
 
   const roll = useCallback(() => {
     const dice: [number, number] = [1 + Math.floor(Math.random() * 6), 1 + Math.floor(Math.random() * 6)];
-    setState((prev) => {
-      const result = resolveRoll(prev.phase, prev.point, prev.bets, dice);
-      if (result.outcome.sevenOut) {
-        setShooterSummary('Seven-out — shooter\'s run ends. New shooter coming up.');
-      }
-      return {
-        ...prev,
-        phase: result.newPhase,
-        point: result.newPoint,
-        bets: result.newBets,
-        bankroll: prev.bankroll + result.bankrollReturn,
-        lastRoll: dice,
-      };
-    });
+    const result = resolveRoll(state.phase, state.point, state.bets, dice);
+
+    setState((prev) => ({
+      ...prev,
+      phase: result.newPhase,
+      point: result.newPoint,
+      bets: result.newBets,
+      bankroll: prev.bankroll + result.bankrollReturn,
+      lastRoll: dice,
+    }));
+    if (result.outcome.sevenOut) {
+      setShooterSummary('Seven-out — shooter\'s run ends. New shooter coming up.');
+    }
     setMismatchNote(null);
-  }, []);
+  }, [state.phase, state.point, state.bets]);
 
   return {
     state,
