@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 interface DiceProps {
   lastRoll: [number, number] | null;
@@ -16,13 +16,23 @@ const PIPS: Record<number, string> = {
 
 export default function Dice({ lastRoll, onRoll }: DiceProps) {
   const [rolling, setRolling] = useState(false);
+  const timeoutRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timeoutRef.current !== null) {
+        window.clearTimeout(timeoutRef.current);
+      }
+    };
+  }, []);
 
   const handleClick = () => {
     if (rolling) return;
     setRolling(true);
-    window.setTimeout(() => {
+    timeoutRef.current = window.setTimeout(() => {
       onRoll();
       setRolling(false);
+      timeoutRef.current = null;
     }, 400);
   };
 
