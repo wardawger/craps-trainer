@@ -44,8 +44,6 @@ export interface ResolveRollResult {
   bankrollReturn: number;
 }
 
-const POINT_NUMBERS: PointNumber[] = [4, 5, 6, 8, 9, 10];
-
 export function resolveRoll(
   phase: GamePhase,
   point: PointNumber | null,
@@ -62,36 +60,40 @@ export function resolveRoll(
   let newPoint = point;
   const comeBetResults: RollOutcome['comeBetResults'] = [];
 
-  // Resolve come bets independently of phase: a 7 always kills live come
-  // bets, a matching number always wins, and a come-line bet always moves
-  // onto a point number — none of this depends on come-out vs. point-on.
+  // Resolve come bets independently of phase. Each come bet is treated
+  // per-bet based on whether it's fresh (number === null) or established:
+  // a fresh come bet's first roll is its own mini come-out roll, while an
+  // established come bet wins on its number and loses only on a 7.
   let newComeBets: typeof bets.comeBets;
-  if (total === 7) {
-    comeBetResults.push(...bets.comeBets.map((cb) => ({ id: cb.id, result: 'lose' as const })));
-    newComeBets = [];
-  } else {
+  {
     const remaining: typeof bets.comeBets = [];
     for (const cb of bets.comeBets) {
-      if (cb.number === total) {
-        const [num, den] = ODDS_PAYOUT[total as PointNumber];
-        const oddsWin = cb.odds > 0 ? cb.odds + (cb.odds * num) / den : 0;
-        bankrollReturn += cb.amount * 2 + oddsWin;
-        comeBetResults.push({ id: cb.id, result: 'win' });
+      if (cb.number === null) {
+        // Fresh come bet: this roll is its own personal come-out roll.
+        if (total === 7 || total === 11) {
+          bankrollReturn += cb.amount * 2;
+          comeBetResults.push({ id: cb.id, result: 'win' });
+        } else if (total === 2 || total === 3 || total === 12) {
+          comeBetResults.push({ id: cb.id, result: 'lose' });
+        } else {
+          comeBetResults.push({ id: cb.id, result: 'moved_to_number', number: total as PointNumber });
+          remaining.push({ ...cb, number: total as PointNumber });
+        }
       } else {
-        remaining.push(cb);
+        // Established come bet: wins on its own number, loses on any 7.
+        if (cb.number === total) {
+          const [num, den] = ODDS_PAYOUT[cb.number];
+          const oddsWin = cb.odds > 0 ? cb.odds + (cb.odds * num) / den : 0;
+          bankrollReturn += cb.amount * 2 + oddsWin;
+          comeBetResults.push({ id: cb.id, result: 'win' });
+        } else if (total === 7) {
+          comeBetResults.push({ id: cb.id, result: 'lose' });
+        } else {
+          remaining.push(cb);
+        }
       }
     }
-    if ((POINT_NUMBERS as number[]).includes(total)) {
-      newComeBets = remaining.map((cb) => {
-        if (cb.number === null) {
-          comeBetResults.push({ id: cb.id, result: 'moved_to_number', number: total as PointNumber });
-          return { ...cb, number: total as PointNumber };
-        }
-        return cb;
-      });
-    } else {
-      newComeBets = remaining;
-    }
+    newComeBets = remaining;
   }
 
   if (phase === 'come_out') {

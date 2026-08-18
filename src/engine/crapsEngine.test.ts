@@ -166,7 +166,7 @@ describe('resolveRoll — point_on phase', () => {
     expect(result.newPoint).toBeNull();
   });
 
-  it('sevens out, losing pass line and all come bets', () => {
+  it('sevens out, losing pass line and established come bet, while a fresh come bet wins its own come-out', () => {
     const bets: BetState = {
       passLine: { amount: 10, odds: 50 },
       comeBets: [
@@ -179,9 +179,10 @@ describe('resolveRoll — point_on phase', () => {
     expect(result.outcome.passLineResult).toBe('lose');
     expect(result.outcome.comeBetResults).toEqual([
       { id: 'c1', result: 'lose' },
-      { id: 'c2', result: 'lose' },
+      { id: 'c2', result: 'win' },
     ]);
-    expect(result.bankrollReturn).toBe(0);
+    // pass line loses (0), c1 (established) loses (0), c2 (fresh) wins its own come-out on 7: 10*2 = 20
+    expect(result.bankrollReturn).toBe(20);
     expect(result.newBets).toEqual({ passLine: null, comeBets: [] });
     expect(result.newPhase).toBe('come_out');
     expect(result.newPoint).toBeNull();
@@ -247,6 +248,45 @@ describe('resolveRoll — point_on phase', () => {
     expect(result.newBets.comeBets[0]).toEqual({ id: 'c1', amount: 10, odds: 0, number: 6 });
     // only the pass line wins here: stake back (20) + odds (50 + 50*6/5 = 110) = 130
     expect(result.bankrollReturn).toBe(130);
+  });
+
+  it('wins a fresh come bet (number: null) on its own mini come-out roll of 7 (even though the pass line sevens out)', () => {
+    const bets: BetState = {
+      passLine: { amount: 10, odds: 50 },
+      comeBets: [{ id: 'c1', amount: 10, odds: 0, number: null }],
+    };
+    const result = resolveRoll('point_on', 6, bets, [4, 3]);
+    expect(result.outcome.sevenOut).toBe(true);
+    expect(result.outcome.passLineResult).toBe('lose');
+    expect(result.outcome.comeBetResults).toEqual([{ id: 'c1', result: 'win' }]);
+    expect(result.newBets.comeBets).toHaveLength(0);
+    // pass line loses (0) + fresh come bet has no odds: stake back + win = 10 * 2 = 20
+    expect(result.bankrollReturn).toBe(20);
+  });
+
+  it('wins a fresh come bet (number: null) on its own mini come-out roll of 11', () => {
+    const bets: BetState = {
+      passLine: { amount: 10, odds: 50 },
+      comeBets: [{ id: 'c1', amount: 10, odds: 0, number: null }],
+    };
+    const result = resolveRoll('point_on', 6, bets, [5, 6]);
+    expect(result.outcome.comeBetResults).toEqual([{ id: 'c1', result: 'win' }]);
+    expect(result.newBets.comeBets).toHaveLength(0);
+    // 11 doesn't affect the pass line while point is on, so bankroll is just the come bet's win: 10 * 2 = 20
+    expect(result.bankrollReturn).toBe(20);
+  });
+
+  it('loses a fresh come bet (number: null) on its own mini come-out roll of 2, 3, or 12', () => {
+    for (const roll of [[1, 1], [1, 2], [6, 6]] as [number, number][]) {
+      const bets: BetState = {
+        passLine: { amount: 10, odds: 50 },
+        comeBets: [{ id: 'c1', amount: 10, odds: 0, number: null }],
+      };
+      const result = resolveRoll('point_on', 6, bets, roll);
+      expect(result.outcome.comeBetResults).toEqual([{ id: 'c1', result: 'lose' }]);
+      expect(result.newBets.comeBets).toHaveLength(0);
+      expect(result.bankrollReturn).toBe(0);
+    }
   });
 });
 
