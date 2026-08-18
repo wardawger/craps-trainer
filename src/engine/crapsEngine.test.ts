@@ -49,21 +49,49 @@ describe('placeComeBet', () => {
     expect(result.comeBets[0]).toMatchObject({ amount: 10, odds: 0, number: null });
   });
 
-  it('allows a second come bet', () => {
+  it('allows a second come bet once the first has moved off the come line', () => {
     const withOne = placeComeBet(emptyBets, 10);
-    const result = placeComeBet(withOne, 10);
+    const firstOnNumber: BetState = {
+      ...withOne,
+      comeBets: [{ ...withOne.comeBets[0], number: 6 }],
+    };
+    const result = placeComeBet(firstOnNumber, 10);
     expect(result.comeBets).toHaveLength(2);
   });
 
   it('refuses a third come bet', () => {
-    const withTwo = placeComeBet(placeComeBet(emptyBets, 10), 10);
-    const result = placeComeBet(withTwo, 10);
+    const withOne = placeComeBet(emptyBets, 10);
+    const firstOnNumber: BetState = {
+      ...withOne,
+      comeBets: [{ ...withOne.comeBets[0], number: 6 }],
+    };
+    const withTwo = placeComeBet(firstOnNumber, 10);
+    const secondOnNumber: BetState = {
+      ...withTwo,
+      comeBets: [withTwo.comeBets[0], { ...withTwo.comeBets[1], number: 9 }],
+    };
+    const result = placeComeBet(secondOnNumber, 10);
     expect(result.comeBets).toHaveLength(2);
   });
 
   it('assigns each come bet a unique id', () => {
-    const result = placeComeBet(placeComeBet(emptyBets, 10), 10);
+    const withOne = placeComeBet(emptyBets, 10);
+    const firstOnNumber: BetState = {
+      ...withOne,
+      comeBets: [{ ...withOne.comeBets[0], number: 6 }],
+    };
+    const result = placeComeBet(firstOnNumber, 10);
     expect(result.comeBets[0].id).not.toBe(result.comeBets[1].id);
+  });
+
+  it('refuses a second come bet while the first is still on the come line (number: null)', () => {
+    const withOneOnLine = placeComeBet(emptyBets, 10);
+    expect(withOneOnLine.comeBets).toHaveLength(1);
+    expect(withOneOnLine.comeBets[0].number).toBeNull();
+
+    const result = placeComeBet(withOneOnLine, 10);
+    expect(result.comeBets).toHaveLength(1);
+    expect(result).toBe(withOneOnLine);
   });
 });
 

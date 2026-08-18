@@ -13,6 +13,7 @@ export function placePassLineOdds(bets: BetState, amount: number): BetState {
 
 export function placeComeBet(bets: BetState, amount: number): BetState {
   if (bets.comeBets.length >= 2) return bets;
+  if (bets.comeBets.some((cb) => cb.number === null)) return bets;
   const id = `come-${bets.comeBets.length}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   return { ...bets, comeBets: [...bets.comeBets, { id, amount, odds: 0, number: null }] };
 }

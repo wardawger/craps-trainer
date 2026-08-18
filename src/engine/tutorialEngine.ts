@@ -47,7 +47,8 @@ export function getInstruction(
     };
   }
 
-  if (phase === 'point_on' && bets.comeBets.length < 2) {
+  const comeOnLine = bets.comeBets.some((cb) => cb.number === null);
+  if (phase === 'point_on' && bets.comeBets.length < 2 && !comeOnLine) {
     return {
       message: `Place $${cap(baseUnit)} on Come`,
       targetSpot: 'come',

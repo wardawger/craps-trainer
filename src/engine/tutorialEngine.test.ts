@@ -64,6 +64,23 @@ describe('getInstruction', () => {
     });
   });
 
+  it('does not recommend a second come bet while one is already on the come line', () => {
+    const bets: BetState = {
+      passLine: { amount: 10, odds: 50 },
+      comeBets: [{ id: 'c1', amount: 10, odds: 0, number: null }],
+    };
+    const instruction = getInstruction('point_on', 6, bets, 10, 500);
+    // No branch in the chain covers "a come bet is on the line, nothing to
+    // do but roll" as a distinct case, so it falls through to the same
+    // catch-all as being fully set. The important assertion is the fix
+    // itself: it must NOT recommend placing another come bet.
+    expect(instruction).toEqual({
+      message: "You're fully set — roll away",
+      targetSpot: null,
+      recommendedAmount: 0,
+    });
+  });
+
   it('caps the recommended amount to the remaining bankroll', () => {
     const instruction = getInstruction('come_out', null, emptyBets, 10, 4);
     expect(instruction).toEqual({
