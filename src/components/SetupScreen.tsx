@@ -14,7 +14,9 @@ export default function SetupScreen({ onStart }: SetupScreenProps) {
         className="bg-neutral-800 rounded-lg p-8 w-80 flex flex-col gap-4"
         onSubmit={(e) => {
           e.preventDefault();
-          onStart(bankroll, baseUnit);
+          if (bankroll > 0 && baseUnit > 0) {
+            onStart(bankroll, baseUnit);
+          }
         }}
       >
         <h1 className="text-xl font-semibold text-yellow-400">3-Point Molly Trainer</h1>
