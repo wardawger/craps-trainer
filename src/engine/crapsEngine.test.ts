@@ -4,6 +4,7 @@ import {
   placePassLineOdds,
   placeComeBet,
   placeComeOdds,
+  resolveRoll,
 } from './crapsEngine';
 import type { BetState } from './types';
 
@@ -85,5 +86,110 @@ describe('placeComeOdds', () => {
     };
     const result = placeComeOdds(bets, 8, 40);
     expect(result.comeBets[0].odds).toBe(0);
+  });
+});
+
+describe('resolveRoll — come-out phase', () => {
+  it('wins the pass line on a come-out 7', () => {
+    const bets: BetState = { passLine: { amount: 10, odds: 0 }, comeBets: [] };
+    const result = resolveRoll('come_out', null, bets, [4, 3]);
+    expect(result.outcome.passLineResult).toBe('win');
+    expect(result.bankrollReturn).toBe(20);
+    expect(result.newBets.passLine).toBeNull();
+    expect(result.newPhase).toBe('come_out');
+  });
+
+  it('wins the pass line on a come-out 11', () => {
+    const bets: BetState = { passLine: { amount: 10, odds: 0 }, comeBets: [] };
+    const result = resolveRoll('come_out', null, bets, [5, 6]);
+    expect(result.outcome.passLineResult).toBe('win');
+    expect(result.bankrollReturn).toBe(20);
+  });
+
+  it('loses the pass line on come-out 2, 3, or 12', () => {
+    const bets: BetState = { passLine: { amount: 10, odds: 0 }, comeBets: [] };
+    for (const roll of [[1, 1], [1, 2], [6, 6]] as [number, number][]) {
+      const result = resolveRoll('come_out', null, bets, roll);
+      expect(result.outcome.passLineResult).toBe('lose');
+      expect(result.bankrollReturn).toBe(0);
+      expect(result.newBets.passLine).toBeNull();
+    }
+  });
+
+  it('sets the point on 4/5/6/8/9/10 and moves to point_on', () => {
+    const bets: BetState = { passLine: { amount: 10, odds: 0 }, comeBets: [] };
+    const result = resolveRoll('come_out', null, bets, [4, 2]);
+    expect(result.outcome.passLineResult).toBe('point_set');
+    expect(result.newPhase).toBe('point_on');
+    expect(result.newPoint).toBe(6);
+    expect(result.newBets.passLine).toEqual({ amount: 10, odds: 0 });
+  });
+});
+
+describe('resolveRoll — point_on phase', () => {
+  it('wins pass line + odds when the point repeats (point 6, 6:5 odds)', () => {
+    const bets: BetState = { passLine: { amount: 10, odds: 50 }, comeBets: [] };
+    const result = resolveRoll('point_on', 6, bets, [3, 3]);
+    expect(result.outcome.passLineResult).toBe('win');
+    expect(result.outcome.pointMade).toBe(true);
+    // stake back (20) + odds stake back and win (50 + 50*6/5 = 110) = 130
+    expect(result.bankrollReturn).toBe(130);
+    expect(result.newPhase).toBe('come_out');
+    expect(result.newPoint).toBeNull();
+  });
+
+  it('sevens out, losing pass line and all come bets', () => {
+    const bets: BetState = {
+      passLine: { amount: 10, odds: 50 },
+      comeBets: [
+        { id: 'c1', amount: 10, odds: 40, number: 9 },
+        { id: 'c2', amount: 10, odds: 0, number: null },
+      ],
+    };
+    const result = resolveRoll('point_on', 6, bets, [4, 3]);
+    expect(result.outcome.sevenOut).toBe(true);
+    expect(result.outcome.passLineResult).toBe('lose');
+    expect(result.outcome.comeBetResults).toEqual([
+      { id: 'c1', result: 'lose' },
+      { id: 'c2', result: 'lose' },
+    ]);
+    expect(result.bankrollReturn).toBe(0);
+    expect(result.newBets).toEqual({ passLine: null, comeBets: [] });
+    expect(result.newPhase).toBe('come_out');
+    expect(result.newPoint).toBeNull();
+  });
+
+  it('wins a come bet whose number is rolled (number 9, 3:2 odds)', () => {
+    const bets: BetState = {
+      passLine: { amount: 10, odds: 50 },
+      comeBets: [{ id: 'c1', amount: 10, odds: 40, number: 9 }],
+    };
+    const result = resolveRoll('point_on', 6, bets, [5, 4]);
+    expect(result.outcome.comeBetResults).toEqual([{ id: 'c1', result: 'win' }]);
+    // stake back (20) + odds stake back and win (40 + 40*3/2 = 100) = 120
+    expect(result.bankrollReturn).toBe(120);
+    expect(result.newBets.comeBets).toHaveLength(0);
+  });
+
+  it('moves a come bet on the come line to a number when a point number is rolled', () => {
+    const bets: BetState = {
+      passLine: { amount: 10, odds: 50 },
+      comeBets: [{ id: 'c1', amount: 10, odds: 0, number: null }],
+    };
+    const result = resolveRoll('point_on', 6, bets, [5, 4]);
+    expect(result.outcome.comeBetResults).toEqual([{ id: 'c1', result: 'moved_to_number', number: 9 }]);
+    expect(result.newBets.comeBets[0]).toEqual({ id: 'c1', amount: 10, odds: 0, number: 9 });
+    expect(result.bankrollReturn).toBe(0);
+  });
+
+  it('leaves come bets already on a number untouched when a non-matching, non-7 total is rolled', () => {
+    const bets: BetState = {
+      passLine: { amount: 10, odds: 50 },
+      comeBets: [{ id: 'c1', amount: 10, odds: 40, number: 9 }],
+    };
+    // total 4 while come bet is on 9 and point is 6 — nothing resolves
+    const result = resolveRoll('point_on', 6, bets, [1, 3]);
+    expect(result.outcome.comeBetResults).toEqual([]);
+    expect(result.newBets.comeBets[0]).toEqual({ id: 'c1', amount: 10, odds: 40, number: 9 });
   });
 });
